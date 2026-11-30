@@ -47,7 +47,9 @@ Temporary child prompts and guard files are deleted after the subprocess exits.
 
 `code_review` returns model usage with its result, including failed model
 responses. Command reviews persist `review-usage` entries for the custom footer.
-Deep reviews aggregate assistant, tool-result and compaction usage.
+Deep reviews aggregate assistant, tool-result and compaction usage. The
+`code_review` card shows execution time and the configured expand shortcut;
+the deep-review activity log shows child tool durations when available.
 
 `code_review` and `plan_progress` declare output schemas. Codemode callers receive
 structured results rather than parsing prose. Review data includes `review`,

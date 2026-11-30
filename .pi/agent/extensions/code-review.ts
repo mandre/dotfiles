@@ -928,6 +928,12 @@ function buildReviewContent(
 // Sub-agent infrastructure for /pr-review
 // ---------------------------------------------------------------------------
 
+function elapsedSuffix(durationMs: unknown): string {
+	if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0) return "";
+	const elapsed = durationMs < 1000 ? `${Math.round(durationMs)} ms` : `${(durationMs / 1000).toFixed(1)} s`;
+	return ` · ${elapsed}`;
+}
+
 function formatTokens(count: number): string {
 	if (count < 1000) return count.toString();
 	if (count < 10000) return `${(count / 1000).toFixed(1)}k`;
@@ -955,6 +961,7 @@ interface SubagentUsage {
 	cacheRead: number;
 	cacheWrite: number;
 	cost: number;
+	allCostsReported: boolean;
 	contextTokens: number;
 	turns: number;
 }
@@ -1177,7 +1184,7 @@ export async function runPrReviewSubagent(
 
 		const usage: SubagentUsage = {
 			input: 0, output: 0, cacheRead: 0, cacheWrite: 0,
-			cost: 0, contextTokens: 0, turns: 0,
+			cost: 0, allCostsReported: true, contextTokens: 0, turns: 0,
 		};
 		let finalOutput = "";
 		let model: string | undefined = modelArg;
@@ -1207,7 +1214,9 @@ export async function runPrReviewSubagent(
 					usage.output += u.output || 0;
 					usage.cacheRead += u.cacheRead || 0;
 					usage.cacheWrite += u.cacheWrite || 0;
-					usage.cost += u.cost?.total || 0;
+					const cost = u.cost?.total || 0;
+					usage.cost += cost;
+					if (cost && u.cost?.totalFromProvider !== true) usage.allCostsReported = false;
 				};
 				if (event.type === "compaction_end") addUsage(event.result?.usage);
 				if (event.type === "message_end" && event.message) {
@@ -1251,7 +1260,7 @@ export async function runPrReviewSubagent(
 				if (event.type === "tool_execution_end") {
 					const name = event.toolName ?? "tool";
 					const icon = event.isError ? "✗" : "✓";
-					onProgress({ status: statusSummary(), activity: `${icon} ${name}` });
+					onProgress({ status: statusSummary(), activity: `${icon} ${name}${elapsedSuffix(event.durationMs)}` });
 				}
 			};
 
@@ -1589,7 +1598,10 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 						input: result.usage.input, output: result.usage.output,
 						cacheRead: result.usage.cacheRead, cacheWrite: result.usage.cacheWrite,
 						totalTokens: result.usage.input + result.usage.output + result.usage.cacheRead + result.usage.cacheWrite,
-						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: result.usage.cost },
+						cost: {
+							input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: result.usage.cost,
+							totalFromProvider: result.usage.cost !== 0 && result.usage.allCostsReported,
+						},
 					});
 					if (signal.aborted) return;
 					if (!result.ok) {
@@ -1601,7 +1613,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 					if (result.usage.turns) usageParts.push(`${result.usage.turns} turns`);
 					if (result.usage.input) usageParts.push(`↑${formatTokens(result.usage.input)}`);
 					if (result.usage.output) usageParts.push(`↓${formatTokens(result.usage.output)}`);
-					if (result.usage.cost) usageParts.push(`$${result.usage.cost.toFixed(4)}`);
+					if (result.usage.cost) usageParts.push(`${result.usage.allCostsReported ? "" : "~"}$${result.usage.cost.toFixed(4)}`);
 					if (result.model) usageParts.push(result.model);
 					const usageSuffix = usageParts.length > 0 ? ` (${usageParts.join(", ")})` : "";
 
@@ -1928,8 +1940,10 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 		},
 
 		renderResult(result, { expanded, isPartial }, theme, context) {
+			const elapsed = elapsedSuffix(context.durationMs);
 			if (context.isError) {
-				return new Text(theme.fg("error", result.content.filter((c) => c.type === "text").map((c) => c.text).join("\n")), 0, 0);
+				const error = result.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+				return new Text(theme.fg("error", error) + theme.fg("dim", elapsed), 0, 0);
 			}
 			if (isPartial) {
 				const partial = result.content?.[0];
@@ -1942,7 +1956,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 				| undefined;
 
 			if (details?.empty) {
-				return new Text(theme.fg("dim", "No changes to review"), 0, 0);
+				return new Text(theme.fg("dim", `No changes to review${elapsed}`), 0, 0);
 			}
 
 			const statsText = details?.stats
@@ -1951,12 +1965,12 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 			let text = theme.fg("success", "✓ Review complete");
 			if (details?.label) text += " " + theme.fg("muted", `(${details.label})`);
 			if (statsText) text += " " + theme.fg("dim", statsText);
+			text += theme.fg("dim", elapsed);
 
-			if (expanded) {
-				const content = result.content?.[0];
-				if (content && "text" in content) {
-					text += "\n\n" + content.text;
-				}
+			const content = result.content?.[0];
+			if (content?.type === "text" && content.text) {
+				if (expanded) text += "\n\n" + content.text;
+				else if (context.keyText("app.tools.expand")) text += ` (${context.keyHint("app.tools.expand", "to expand")})`;
 			}
 
 			return new Text(text, 0, 0);

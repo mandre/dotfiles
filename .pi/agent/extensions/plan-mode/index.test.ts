@@ -1,25 +1,28 @@
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SessionManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import planModeExtension from "./index.js";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 // Run with the same jiti package aliases used to load extensions.
-function harness(mode = "tui") {
+function harness(mode = "tui", session?: SessionManager) {
 	const handlers = new Map<string, Function[]>();
+	const renderers = new Map<string, Parameters<ExtensionAPI["registerEntryRenderer"]>[1]>();
 	const commands = new Map<string, any>();
 	const tools = new Map<string, any>();
 	const messages: any[] = [];
 	const notifications: any[] = [];
 	let active = ["read", "bash", "edit", "write", "codemode", "custom_tool"];
 	let branch: any[] = [];
-	const theme = { fg: (_color: string, text: string) => text, strikethrough: (text: string) => text };
+	const theme = { fg: (_color: string, text: string) => text, strikethrough: (text: string) => text, bold: (text: string) => text };
 	const ctx = {
 		mode,
 		ui: { theme, setStatus() {}, setWidget() {}, notify: (...args: any[]) => notifications.push(args), setWorkingMessage() {} },
 		sessionManager: {
-			getBranch: () => branch,
+			getBranch: () => session?.getBranch() ?? branch,
 			getEntries: () => { throw new Error("Must use active branch"); },
-			getLeafId: () => "leaf",
+			getLeafId: () => session ? session.getLeafId() : "leaf",
 		},
 	} as unknown as ExtensionContext;
 	const pi = {
@@ -30,12 +33,17 @@ function harness(mode = "tui") {
 		getActiveTools: () => [...active],
 		getAllTools: () => ["read", "bash", "edit", "write", "codemode", "custom_tool"].map((name) => ({ name, exposure: "direct" })),
 		setActiveTools(names: string[]) { active = [...names]; },
-		appendEntry(customType: string, data: unknown) { branch.push({ type: "custom", customType, data: structuredClone(data) }); },
-		sendMessage(message: any) { messages.push(message); }, setLabel() {},
+		registerEntryRenderer: (name: string, renderer: Parameters<ExtensionAPI["registerEntryRenderer"]>[1]) => renderers.set(name, renderer),
+		appendEntry(customType: string, data: unknown) {
+			if (session) session.appendCustomEntry(customType, data);
+			else branch.push({ type: "custom", customType, data: structuredClone(data) });
+		},
+		sendMessage(message: any) { messages.push(message); },
+		setLabel: (id: string, label: string) => session?.appendLabelChange(id, label),
 	} as unknown as ExtensionAPI;
 	planModeExtension(pi);
 	return {
-		ctx, tools, messages, notifications,
+		ctx, tools, messages, notifications, renderers,
 		get active() { return active; },
 		get branch() { return branch; },
 		set branch(value: any[]) { branch = value; },
@@ -96,7 +104,8 @@ await test("session 01a18177: one edit, explicit updates, separate validation", 
 	await complete(h, [4]);
 	await h.emit("agent_before_settle", boundary);
 	await h.emit("agent_before_settle", boundary);
-	assert.equal(h.messages.filter((m) => m.customType === "plan-complete").length, 1);
+	assert.equal(h.branch.filter((e) => e.customType === "plan-complete").length, 1);
+	assert.equal(h.messages.length, 0);
 	assert(!h.active.includes("plan_progress"));
 });
 
@@ -229,7 +238,38 @@ await test("manual /done uses the same completion path", async () => {
 	await h.command("done", "1");
 	for (const id of [2, 3, 4]) await h.command("done", String(id));
 	await h.emit("agent_before_settle", boundary);
-	assert.equal(h.messages.filter((m) => m.customType === "plan-complete").length, 1);
+	assert.equal(h.branch.filter((e) => e.customType === "plan-complete").length, 1);
+	assert.equal(h.messages.length, 0);
+});
+
+await test("completion banner renders after reopening without changing model context", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-plan-completion-test-"));
+	try {
+		const session = SessionManager.create(dir, dir);
+		session.appendMessage({ role: "user", content: "Run the plan", timestamp: Date.now() });
+		session.appendCustomEntry("plan-mode", snapshot().data);
+		const expectedContext = session.buildSessionContext().messages;
+		const h = harness("tui", session);
+		await h.emit("session_start");
+		await complete(h, [1, 2, 3, 4]);
+		await h.emit("agent_before_settle", boundary);
+		assert.equal(h.messages.length, 0);
+		const reopened = SessionManager.open(session.getSessionFile()!);
+		assert.deepEqual(reopened.buildSessionContext().messages, expectedContext);
+		const banners = reopened.getBranch().filter((e) => e.type === "custom" && e.customType === "plan-complete");
+		assert.equal(banners.length, 1);
+		const entry = banners[0];
+		assert.equal(reopened.getLabel(entry.id), "plan-complete");
+		const resumed = harness("tui", reopened);
+		await resumed.emit("session_start");
+		assert(!resumed.active.includes("plan_progress"));
+		const renderer = resumed.renderers.get("plan-complete")!;
+		assert(entry.type === "custom");
+		const component = renderer(entry, { expanded: false, keyText: () => "", keyHint: () => "" }, resumed.ctx.ui.theme)!;
+		assert.match(component.render(80).join("\n"), /Plan Complete! ✓[\s\S]*Task 1[\s\S]*Task 4/);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });
 
 await test("legacy snapshots restore without replaying markers from other plans", async () => {

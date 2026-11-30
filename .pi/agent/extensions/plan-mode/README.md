@@ -161,9 +161,11 @@ reconciliation pass per prompt. It asks the agent to record verified work and
 leave unfinished work unchecked, not to perform extra work to clear the list.
 Aborted and failed runs do not trigger this pass.
 
-Progress restores from the latest snapshot on the active session branch. Legacy
-snapshots remain readable, but old completion markers are not replayed. Reload
-the extension with `/reload` after changing its code.
+Progress restores from the latest snapshot on the active session branch. New
+completion banners stay visible in the transcript after resume but are excluded
+from model context. Legacy snapshots remain readable, but old completion
+markers are not replayed. Reload the extension with `/reload` after changing
+its code.
 
 ## Tests
 
@@ -177,7 +179,7 @@ The runner uses the managed Pi installation's jiti and package dependencies.
 For another layout, set `PI_TEST_PACKAGE_ROOT` to the directory containing the
 installed `@earendil-works/pi-coding-agent/package.json`.
 
-Tests exercise pure utilities and extension handlers with a mocked Pi API.
-They do not run a live model or interactive terminal session. For the shared
-extension tests and regular/fullscreen terminal smoke tests, see
-[`../tests/README.md`](../tests/README.md).
+Tests exercise utilities and extension handlers with a mocked Pi API. The
+completion test reopens an on-disk session with Pi's `SessionManager` and
+checks that the banner renders without entering model context. The suite does
+not run a live model or interactive terminal session.

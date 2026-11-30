@@ -24,7 +24,7 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, TextContent } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type AutocompleteItem, truncateToWidth } from "@earendil-works/pi-tui";
+import { type AutocompleteItem, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { completeSteps, extractTodoItems, isSafeCommand, normalizeCommand, parseShellCommands, type TodoItem } from "./utils.js";
 import { ScratchSpace } from "./scratch.js";
@@ -47,6 +47,8 @@ function getTextContent(message: AssistantMessage): string {
 }
 
 const PROGRESS_TOOL = "plan_progress";
+const COMPLETION_ENTRY = "plan-complete";
+type PlanCompletion = { steps: string[] };
 const EXECUTION_INSTRUCTIONS = `After successfully completing work, call plan_progress with action "complete" and
 updates containing each completed step number and a brief evidence explanation.
 One edit may complete several steps. Verify every requirement of each step first.
@@ -158,20 +160,24 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		pi.appendEntry("plan-mode", stateSnapshot());
 	}
 
+	pi.registerEntryRenderer<PlanCompletion>(COMPLETION_ENTRY, (entry, _options, theme) => {
+		if (!entry.data) return;
+		const title = theme.fg("success", theme.bold("Plan Complete! ✓"));
+		const steps = entry.data.steps.map((step) => theme.strikethrough(step)).join("\n");
+		return new Text(`${title}\n\n${steps}`, 1, 0);
+	});
+
 	function finishExecution(ctx: ExtensionContext): void {
 		if (!executionMode || todoItems.length === 0 || !todoItems.every((t) => t.completed)) return;
-		const completedList = todoItems.map((t) => `~~${t.text}~~`).join("\n");
+		const steps = todoItems.map((t) => t.text);
 		executionMode = false;
 		todoItems = [];
 		restoreActiveTools();
 		updateStatus(ctx);
 		persistState();
-		pi.sendMessage(
-			{ customType: "plan-complete", content: `**Plan Complete!** ✓\n\n${completedList}`, display: true },
-			{ triggerTurn: false },
-		);
+		pi.appendEntry<PlanCompletion>(COMPLETION_ENTRY, { steps });
 		const leafId = ctx.sessionManager.getLeafId();
-		if (leafId) pi.setLabel(leafId, "plan-complete");
+		if (leafId) pi.setLabel(leafId, COMPLETION_ENTRY);
 	}
 
 	pi.registerTool({

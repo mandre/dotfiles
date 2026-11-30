@@ -14,6 +14,7 @@ const require = createRequire(join(packageRoot, "package.json"));
 const { createJiti } = await import(pathToFileURL(require.resolve("jiti")).href);
 const jiti = createJiti(import.meta.url, {
 	alias: {
+		"@earendil-works/pi-coding-agent": join(packageRoot, "dist", "index.js"),
 		"@earendil-works/pi-tui": require.resolve("@earendil-works/pi-tui"),
 		typebox: require.resolve("typebox"),
 	},

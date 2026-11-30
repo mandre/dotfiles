@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.6.0",
+  "lastChangelogVersion": "1.7.0",
   "packages": [
     "npm:@juicesharp/rpiv-web-tools"
   ],
@@ -8,10 +8,8 @@
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "high",
   "enabledModels": [
-    "google-vertex/gemini-3.1-pro-preview",
-    "google-vertex/gemini-3.8-flash",
     "openai/gpt-6.2-sol",
-    "enmaas-glm-5-3/rits/zai-org/glm-5-3",
+    "enmaas/rits/zai-org/glm-5-3",
     "anthropic/claude-opus-5-5",
     "anthropic/claude-sonnet-5-5"
   ],

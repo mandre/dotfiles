@@ -28,7 +28,7 @@ export default function (pi: ExtensionAPI) {
 			const unsub = footerData.onBranchChange(() => tui.requestRender());
 			let cachedUsage: {
 				sessionId: string; leafId: string | null;
-				input: number; output: number; cacheRead: number; cacheWrite: number; cost: number;
+				input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; allCostsReported: boolean;
 				latestCacheHitRate: number | undefined;
 			} | undefined;
 
@@ -40,6 +40,7 @@ export default function (pi: ExtensionAPI) {
 					return cachedUsage;
 				}
 				let input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cost = 0;
+				let allCostsReported = true;
 				let latestCacheHitRate: number | undefined;
 				for (const entry of ctx.sessionManager.getBranch()) {
 					const usage = entry.type === "usage" || entry.type === "compaction" || entry.type === "branch_summary"
@@ -53,13 +54,15 @@ export default function (pi: ExtensionAPI) {
 					output += usage.output || 0;
 					cacheRead += usage.cacheRead || 0;
 					cacheWrite += usage.cacheWrite || 0;
-					cost += usage.cost?.total || 0;
+					const usageCost = usage.cost?.total || 0;
+					cost += usageCost;
+					if (usageCost && usage.cost?.totalFromProvider !== true) allCostsReported = false;
 					if (entry.type === "message" && entry.message.role === "assistant") {
 						const promptTokens = usage.input + usage.cacheRead + usage.cacheWrite;
 						latestCacheHitRate = promptTokens > 0 ? usage.cacheRead / promptTokens * 100 : undefined;
 					}
 				}
-				cachedUsage = { sessionId, leafId, input, output, cacheRead, cacheWrite, cost, latestCacheHitRate };
+				cachedUsage = { sessionId, leafId, input, output, cacheRead, cacheWrite, cost, allCostsReported, latestCacheHitRate };
 				return cachedUsage;
 			}
 
@@ -116,7 +119,7 @@ export default function (pi: ExtensionAPI) {
 						  theme.fg("dim", `/${fmt(contextWindow)}`)
 						: theme.fg("dim", contextWindow > 0 ? `?/${fmt(contextWindow)}` : "—");
 
-					const { input, output, cacheRead, cacheWrite, cost, latestCacheHitRate } = getUsage();
+					const { input, output, cacheRead, cacheWrite, cost, allCostsReported, latestCacheHitRate } = getUsage();
 
 					const dimParts: string[] = [];
 					if (input) dimParts.push(`↑${fmt(input)}`);
@@ -130,7 +133,7 @@ export default function (pi: ExtensionAPI) {
 						? ctx.model.provider === "kimi-coding" || ctx.modelRegistry.isUsingOAuth(ctx.model)
 						: false;
 					if (cost || usingSubscription) {
-						dimParts.push(`$${cost.toFixed(3)}${usingSubscription ? " (sub)" : ""}`);
+						dimParts.push(`${allCostsReported ? "" : "~"}$${cost.toFixed(3)}${usingSubscription ? " (sub)" : ""}`);
 					}
 					const tokens = contextStr + (dimParts.length > 0 ? " " : "") + theme.fg("dim", dimParts.join(" "));
 

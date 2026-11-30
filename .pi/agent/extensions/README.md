@@ -73,5 +73,7 @@ See [plan-mode/README.md](plan-mode/README.md) for the conservative shell policy
 and explicit progress tracking.
 
 The footer totals usage on the active branch, including persisted command-review
-usage. It uses Pi's effective context limit and percentage. At narrow widths,
-model identity and extension statuses take priority over paths and token totals.
+usage. A `~` before a dollar total means at least one nonzero contribution was
+estimated or did not record its source. The footer uses Pi's effective context
+limit and percentage. At narrow widths, model identity and extension statuses
+take priority over paths and token totals.

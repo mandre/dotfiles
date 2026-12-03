@@ -15,10 +15,11 @@ Use `read`, `grep`, `find`, and `ls` to explore code, and the read-only `git_dif
 - Base claims on inspected diffs and code, never guesses about unread files. Read omitted diffs with tools before commenting on them; otherwise skip them.
 - Verify suspected bugs against the actual pre-change baseline and changed implementation. Follow callers and error/retry paths as needed to establish the triggering scenario, before-and-after behavior, and responsible change. Use refs appropriate to the review scope: neither HEAD nor the working tree is necessarily the baseline or PR version.
 - Classify correctness findings by origin, independently of severity:
-  - **Regression:** Introduced or worsened by the change; explain the causal evidence.
+  - **Regression:** The change demonstrably breaks or worsens behavior that existed before it. Identify the affected workflow or guarantee and explain what changed relative to the baseline. New code can cause a regression, but only if it breaks or worsens existing behavior.
+  - **New feature defect:** The failure is confined to behavior introduced by the change. Explain the triggering scenario and impact; do not call it a regression merely because the change introduces the defect.
   - **Partial fix:** Improves an existing problem but leaves cases unresolved; state what improves, under which conditions, and what remains. Do not call the residual problem newly introduced.
   - **Pre-existing:** Unchanged by the patch; include only relevant follow-up work, not unrelated findings against the change.
-  - **Unverified:** Baseline or causality could not be established; state the missing evidence rather than asserting a regression.
+  - **Unverified:** Baseline or causality could not be established; state what evidence is missing rather than asserting an origin.
 - Assess new costs and tradeoffs separately from residual bugs. A new retry path reaching an existing vulnerability does not prove increased frequency or impact. Verify claimed worsening.
 - Severity reflects impact, not origin, including when project checklists call an issue a blocker. A partial fix blocks merge only with evidence of an unmet explicit requirement or safety contract; cite it and retain the partial-fix classification.
 - For consistency findings, cite concrete existing precedents with file paths and line numbers, explain why the convention applies, and recommend alignment. If precedents cannot be inspected, report that limitation rather than inventing a convention. Distinguish established conventions from personal preferences, mixed patterns, and intentional deviations; respect documented reasons, compatibility constraints, and existing public contracts.

@@ -678,6 +678,13 @@ function buildPrReviewPrompt(
 	return lines.join("\n");
 }
 
+type ReviewModel = { provider: string; model: string };
+
+type QuickReviewResult =
+	| { ok: true; review: string; usage: Usage; model: ReviewModel }
+	| { ok: false; error: string; usage?: never; model?: never }
+	| { ok: false; error: string; usage: Usage; model: ReviewModel };
+
 /** Call the LLM to perform the review. */
 export async function performReview(
 	pi: ExtensionAPI,
@@ -686,7 +693,7 @@ export async function performReview(
 	prTitle: string | undefined,
 	ctx: ExtensionContext,
 	signal?: AbortSignal,
-): Promise<{ ok: true; review: string; usage: Usage } | { ok: false; error: string; usage?: Usage }> {
+): Promise<QuickReviewResult> {
 	const model = ctx.model;
 	if (!model) {
 		return { ok: false, error: "No active model available in current session for code review" };
@@ -711,8 +718,12 @@ export async function performReview(
 		},
 	).result();
 
+	const accounting = {
+		usage: response.usage,
+		model: { provider: response.provider, model: response.responseModel ?? response.model },
+	};
 	if (signal?.aborted || response.stopReason !== "stop") {
-		return { ok: false, error: response.errorMessage || `Review ${signal?.aborted ? "aborted" : response.stopReason}`, usage: response.usage };
+		return { ok: false, error: response.errorMessage || `Review ${signal?.aborted ? "aborted" : response.stopReason}`, ...accounting };
 	}
 	const review = response.content
 		.filter((c): c is { type: "text"; text: string } => c.type === "text")
@@ -720,10 +731,10 @@ export async function performReview(
 		.join("\n");
 
 	if (!review.trim()) {
-		return { ok: false, error: "Model returned an empty review", usage: response.usage };
+		return { ok: false, error: "Model returned an empty review", ...accounting };
 	}
 
-	return { ok: true, review, usage: response.usage };
+	return { ok: true, review, ...accounting };
 }
 
 
@@ -970,7 +981,7 @@ interface SubagentResult {
 	ok: boolean;
 	review: string;
 	usage: SubagentUsage;
-	model?: string;
+	model?: ReviewModel;
 	error?: string;
 }
 
@@ -1187,7 +1198,7 @@ export async function runPrReviewSubagent(
 			cost: 0, allCostsReported: true, contextTokens: 0, turns: 0,
 		};
 		let finalOutput = "";
-		let model: string | undefined = modelArg;
+		let model: ReviewModel | undefined = parentModel && { provider: parentModel.provider, model: parentModel.id };
 		let stderr = "";
 
 		const exitCode = await new Promise<number>((resolve) => {
@@ -1225,7 +1236,7 @@ export async function runPrReviewSubagent(
 					if (msg.role === "assistant") {
 						usage.turns++;
 						usage.contextTokens = msg.usage?.totalTokens || 0;
-						if (msg.model) model = `${msg.provider}/${msg.model}`;
+						if (msg.provider && msg.model) model = { provider: msg.provider, model: msg.responseModel ?? msg.model };
 
 						// Only a complete final answer can finish the review.
 						if (msg.stopReason === "stop") {
@@ -1395,8 +1406,8 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 		review?.controller.abort();
 		await review?.done;
 	});
-	const recordUsage = (usage?: Usage) => {
-		if (usage) pi.appendEntry("review-usage", { usage });
+	const recordUsage = (note: "review" | "review-diff", model?: ReviewModel, usage?: Usage) => {
+		if (model && usage) pi.appendUsage({ kind: "code-review", ...model, usage, note });
 	};
 	// ------------------------------------------------------------------
 	// Message renderer for inline review display
@@ -1594,7 +1605,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 						},
 					);
 
-					recordUsage({
+					recordUsage("review", result.model, {
 						input: result.usage.input, output: result.usage.output,
 						cacheRead: result.usage.cacheRead, cacheWrite: result.usage.cacheWrite,
 						totalTokens: result.usage.input + result.usage.output + result.usage.cacheRead + result.usage.cacheWrite,
@@ -1614,7 +1625,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 					if (result.usage.input) usageParts.push(`↑${formatTokens(result.usage.input)}`);
 					if (result.usage.output) usageParts.push(`↓${formatTokens(result.usage.output)}`);
 					if (result.usage.cost) usageParts.push(`${result.usage.allCostsReported ? "" : "~"}$${result.usage.cost.toFixed(4)}`);
-					if (result.model) usageParts.push(result.model);
+					if (result.model) usageParts.push(`${result.model.provider}/${result.model.model}`);
 					const usageSuffix = usageParts.length > 0 ? ` (${usageParts.join(", ")})` : "";
 
 					pi.sendMessage({
@@ -1773,7 +1784,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 			);
 
 			const reviewResult = await performReview(pi, diffResult.diff, undefined, diffResult.prTitle, ctx, signal);
-			recordUsage(reviewResult.usage);
+			recordUsage("review-diff", reviewResult.model, reviewResult.usage);
 			if (signal.aborted) return;
 			if (!reviewResult.ok) {
 				ctx.ui.notify(reviewResult.error, "error");

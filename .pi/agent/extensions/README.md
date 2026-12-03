@@ -46,7 +46,8 @@ remain available for follow-up reads and are not deleted at review completion.
 Temporary child prompts and guard files are deleted after the subprocess exits.
 
 `code_review` returns model usage with its result, including failed model
-responses. Command reviews persist `review-usage` entries for the custom footer.
+responses. On Pi 1.8.0, command reviews record native usage for the footer and
+`/session`. The custom footer also reads legacy `review-usage` entries.
 Deep reviews aggregate assistant, tool-result and compaction usage. The
 `code_review` card shows execution time and the configured expand shortcut;
 the deep-review activity log shows child tool durations when available.

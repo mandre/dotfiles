@@ -42,7 +42,7 @@ const SAFE_PATTERNS = [
 	/^\s*top\b/,
 	/^\s*htop\b/,
 	/^\s*free\b/,
-	/^\s*git\s+(-C\s+\S+\s+|--no-pager\s+)*(status|log|diff|show|branch|remote|config\s+(--global\s+|--local\s+|--system\s+|--worktree\s+|--show-origin\s+)*(--get|--get-all|--list|--show-origin\b)|tag(\s+(-[lnv]|--sort|--list|--contains|--merged|--no-merged|--points-at)\b|\s*$)|merge-base|for-each-ref|rev-parse|stash\s+(list|show))/i,
+	/^\s*git\s+(-C\s+\S+\s+|--no-pager\s+)*(status|log|diff|show|remote|config\s+(--global\s+|--local\s+|--system\s+|--worktree\s+|--show-origin\s+)*(--get|--get-all|--list|--show-origin\b)|tag(\s+(-[lnv]|--sort|--list|--contains|--merged|--no-merged|--points-at)\b|\s*$)|merge-base|for-each-ref|rev-parse|stash\s+(list|show))/i,
 	/^\s*git\s+(-C\s+\S+\s+|--no-pager\s+)*ls-/i,
 	/^\s*npm\s+(list|ls|view|info|search|outdated|audit)/i,
 	/^\s*yarn\s+(list|info|why|audit)/i,
@@ -156,12 +156,19 @@ export function normalizeCommand(command: string): string {
 	return cmd;
 }
 
-/** Tokenize a conservative shell subset without expansions or redirections. */
-export function parseShellCommands(command: string): string[][] | null {
-	const commands: string[][] = [];
-	let words: string[] = [], word = "", quote = "", started = false;
+type ShellInvocation = { args: string[]; hasUnquotedGlob: boolean };
+
+/** Tokenize a conservative shell subset without evaluating expansions or redirections. */
+function parseShellInvocations(command: string): ShellInvocation[] | null {
+	const commands: ShellInvocation[] = [];
+	let words: string[] = [], word = "", quote = "", started = false, hasUnquotedGlob = false;
 	const endWord = () => { if (started) words.push(word); word = ""; started = false; };
-	const endCommand = () => { endWord(); if (words.length) commands.push(words); words = []; };
+	const endCommand = () => {
+		endWord();
+		if (words.length) commands.push({ args: words, hasUnquotedGlob });
+		words = [];
+		hasUnquotedGlob = false;
+	};
 	for (let i = 0; i < command.length; i++) {
 		const c = command[i];
 		if (c === "\\" && quote !== "'") {
@@ -185,6 +192,7 @@ export function parseShellCommands(command: string): string[][] | null {
 			endCommand(); continue;
 		}
 		if (/\s/.test(c)) { endWord(); continue; }
+		if ("*?[".includes(c)) hasUnquotedGlob = true;
 		word += c; started = true;
 	}
 	if (quote) return null;
@@ -192,10 +200,48 @@ export function parseShellCommands(command: string): string[][] | null {
 	return commands;
 }
 
+export function parseShellCommands(command: string): string[][] | null {
+	return parseShellInvocations(command)?.map(({ args }) => args) ?? null;
+}
+
+const GIT_BRANCH_LIST_FLAGS = new Set(["--show-current", "--list", "-a", "-r", "-v", "-vv", "--all", "--remotes"]);
+
+function isSafeGitBranch(args: string[]): boolean {
+	let list = false;
+	for (const arg of args) {
+		if (arg === "--list") list = true;
+		if (!GIT_BRANCH_LIST_FLAGS.has(arg) && !(list && arg.length > 0 && !arg.startsWith("-"))) return false;
+	}
+	return true;
+}
+
+const GIT_GREP_FLAGS = new Set([
+	"--line-number", "--ignore-case", "--invert-match", "--word-regexp",
+	"--basic-regexp", "--extended-regexp", "--fixed-strings",
+	"--files-with-matches", "--files-without-match",
+]);
+
+function isSafeGitGrep(args: string[]): boolean {
+	let hasPattern = false;
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i];
+		if (arg === "--") return hasPattern;
+		if (arg === "-e") {
+			if (args[++i] === undefined) return false;
+			hasPattern = true;
+		} else if (!arg.startsWith("-")) {
+			hasPattern = true;
+		} else if (!GIT_GREP_FLAGS.has(arg) && !/^-[inwvFGEIlL]+$/.test(arg)) {
+			return false;
+		}
+	}
+	return hasPattern;
+}
+
 /** Check each invocation independently, including pipelines and lists. */
 export function isSafeCommand(command: string): boolean {
-	const commands = parseShellCommands(command);
-	return commands !== null && commands.length > 0 && commands.every((args) => {
+	const commands = parseShellInvocations(command);
+	return commands !== null && commands.length > 0 && commands.every(({ args, hasUnquotedGlob }) => {
 		const normalized = normalizeCommand(args[0]);
 		const rest = args.slice(1);
 		if (normalized === "cd") return rest.length === 1 && !rest[0].startsWith("-");
@@ -233,8 +279,10 @@ export function isSafeCommand(command: string): boolean {
 				if (gitArgs.shift() === "-C") gitArgs.shift();
 			}
 			const subcommand = gitArgs.shift();
-			if (!["status", "log", "diff", "show", "branch", "remote", "ls-files", "ls-tree", "merge-base", "for-each-ref", "rev-parse", "stash", "tag", "config"].includes(subcommand ?? "")) return false;
-			if (subcommand === "branch" && gitArgs.some((arg) => !["--show-current", "--list", "-a", "-r", "-v", "-vv", "--all", "--remotes"].includes(arg))) return false;
+			// Shell pathname expansion can turn a pattern into unchecked options.
+			if (subcommand === "branch") return !hasUnquotedGlob && isSafeGitBranch(gitArgs);
+			if (subcommand === "grep") return !hasUnquotedGlob && isSafeGitGrep(gitArgs);
+			if (!["status", "log", "diff", "show", "remote", "ls-files", "ls-tree", "merge-base", "for-each-ref", "rev-parse", "stash", "tag", "config"].includes(subcommand ?? "")) return false;
 			if (subcommand === "remote" && gitArgs.some((arg) => arg !== "-v" && arg !== "--verbose")) return false;
 			if (["tag", "config"].includes(subcommand ?? "") && gitArgs.some((arg) => /^(?:-[adfms]|--(?:delete|force|unset|add|replace|rename|remove|edit|set))(?:$|=|-)/.test(arg))) return false;
 		}

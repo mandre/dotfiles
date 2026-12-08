@@ -40,6 +40,14 @@ This is a workflow guard, not an operating-system sandbox. Allowed shell
 commands and trusted extensions can have side effects. Do not use plan mode
 as a security boundary for untrusted code.
 
+### Git inspection
+
+Branch filters require explicit `--list`, for example
+`git branch --all --list '*1089*'`. `git grep` accepts basic search flags,
+`-e` patterns, revision operands, and pathspecs after `--`. Pager, textconv,
+and pattern-file options are blocked. Quote wildcards in both commands so Git
+receives them literally rather than letting the shell expand them.
+
 ### GitHub queries and command lookups
 
 `gh` checks use executable/subcommand positions, not command-name matches inside

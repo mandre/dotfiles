@@ -50,6 +50,15 @@ allowed.push(
 	"gh api repos/o/r/pulls/1 --jq '.review'",
 	"rg 'rm|code|git push' src", "git log --grep='git push'", "go doc example/test",
 );
+allowed.push(
+	"git status --short --branch; git log -1 --oneline; git branch -a --list '*3506*'",
+	"git branch --all --list '*1089*'",
+	"git branch -r --list upstream/master upstream/main",
+	"git grep -n -e dnsPolicy -e hostNetwork origin/release-1.34 -- charts/cloud/values.yaml",
+	"git grep -niE 'create|immutable' -- '*.go' | head -40",
+	"git --no-pager -C '/path with spaces' grep -n -E 'Optional.*|\\*\\[\\]' HEAD -- 'api/v1alpha1/*_types.go'",
+	"git grep --line-number --fixed-strings -e '-pattern' -- src",
+);
 for (const command of allowed) test(`allow ${command}`, () => assert.equal(isSafeCommand(command), true));
 
 const blocked = [
@@ -80,6 +89,16 @@ blocked.push(
 	`gh api graphql -f 'query=#${"x".repeat(65536)}'`,
 	"git stash clear", "git tag --delete v1", "git config --unset user.name", "gws docs documents batchUpdate",
 	"acli jira run --action deleteIssue", "go env -w=GOPATH=/tmp",
+);
+blocked.push(
+	"git branch -a 'new'", "git branch --list -d old", "git branch -M --list old new",
+	"git branch --list --set-upstream-to=origin/main main", "git branch --list *main*",
+	"git branch --list '*main*'; git branch -D old",
+	"git grep -O needle", "git grep -nOless needle", "git grep --open-files-in-pager=less needle",
+	"git grep --open-files needle", "git grep --textconv needle HEAD", "git grep -f patterns.txt",
+	"git grep -e", "git grep -- needle", "git grep -n needle -- *.go",
+	"git grep -n needle -- src && git checkout other",
+	"git grep -n needle | xargs rm",
 );
 for (const command of blocked) test(`block ${command.slice(0, 300)}`, () => assert.equal(isSafeCommand(command), false));
 

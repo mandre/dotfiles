@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SessionManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+	createAgentSession, createCodemodeExtension, DefaultResourceLoader, SessionManager, SettingsManager,
+	type ExtensionAPI, type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import planModeExtension from "./index.js";
 
 // Run with the same jiti package aliases used to load extensions.
@@ -160,7 +163,8 @@ await test("aborts, errors, existing continuations, and invalid contexts do not 
 await test("execution snapshots are append-only and tool results expose updated progress", async () => {
 	const h = await executing();
 	assert(h.active.includes("plan_progress"));
-	assert.equal(h.tools.get("plan_progress").exposure, "codemode");
+	assert.equal(h.tools.get("plan_progress").exposure, "direct");
+	assert.equal(h.tools.get("plan_progress").defaultActive, false);
 	assert.equal(h.tools.get("plan_progress").executionMode, "sequential");
 	const options = { sections: { plan_mode: "Stale", other: "Preserve" } };
 	const start = await h.emit("before_agent_start", { systemPromptOptions: options });
@@ -227,6 +231,90 @@ await test("planning tools stay restricted and execute restores original tools",
 	await complete(h, [1, 2]);
 	await h.emit("agent_before_settle", boundary);
 	assert.deepEqual(h.active, original);
+});
+
+await test("Pi exposes plan progress to direct calls and Codemode only during execution", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-plan-exposure-test-"));
+	const settingsManager = SettingsManager.inMemory({ defaultTools: ["+codemode"] });
+	async function start(sessionManager: SessionManager) {
+		const resourceLoader = new DefaultResourceLoader({
+			cwd: dir, agentDir: dir, settingsManager, noExtensions: true,
+			extensionFactories: [createCodemodeExtension({ models: false }), (pi) => planModeExtension({
+				...pi,
+				// Exercise /execute without starting a model request.
+				sendMessage(message, options) {
+					if (!options?.triggerTurn) pi.sendMessage(message, options);
+				},
+			})],
+		});
+		await resourceLoader.reload();
+		return (await createAgentSession({ cwd: dir, agentDir: dir, resourceLoader, settingsManager, sessionManager })).session;
+	}
+	function direct(session: Awaited<ReturnType<typeof start>>, name: string) {
+		return session.agent.state.tools.find((tool) => tool.name === name);
+	}
+	async function script(session: Awaited<ReturnType<typeof start>>, code: string) {
+		const tool = direct(session, "codemode");
+		assert(tool);
+		const result = await tool.execute("codemode-call", { code });
+		assert(!result.isError);
+		return result.content.flatMap((block) => block.type === "text" ? [block.text] : []).join("\n");
+	}
+	const lookup = 'return await api("plan_progress")';
+	const bind = async (session: Awaited<ReturnType<typeof start>>) => {
+		const ui = session.extensionRunner.createContext().ui;
+		await session.bindExtensions({ mode: "tui", uiContext: {
+			...ui, theme: { fg: (_color, text) => text } as typeof ui.theme,
+		} });
+	};
+	try {
+		const manager = SessionManager.create(dir, dir);
+		manager.appendMessage({ role: "user", content: "Plan two steps", timestamp: Date.now() });
+		manager.appendMessage({
+			role: "assistant", content: [{ type: "text", text: "Plan:\n1. First task.\n2. Second task." }],
+			api: "openai-responses", provider: "openai", model: "test", stopReason: "stop", timestamp: Date.now(),
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+		});
+		const session = await start(manager);
+		try {
+			assert(!direct(session, "plan_progress"));
+			await bind(session);
+			assert(!direct(session, "plan_progress"));
+			assert.doesNotMatch(await script(session, lookup), /tools\.plan_progress\(/);
+			await session.prompt("/execute");
+			const progress = direct(session, "plan_progress");
+			assert(progress);
+			const result = await progress.execute("progress-call", { action: "list" });
+			assert.deepEqual(result.structuredContent, { todos: [
+				{ step: 1, text: "First task.", completed: false },
+				{ step: 2, text: "Second task.", completed: false },
+			] });
+			assert.match(await script(session, lookup), /tools\.plan_progress\(.*Promise<\{ todos:/);
+			assert.match(await script(session, `
+				const { todos } = await tools.plan_progress({
+					action: "complete", updates: [{ step: 1, evidence: "Verified by the test" }],
+				});
+				return todos[0].completed ? todos[0].evidence : "not completed";
+			`), /Verified by the test/);
+		} finally {
+			session.dispose();
+		}
+		const resumed = await start(SessionManager.open(manager.getSessionFile()!));
+		try {
+			await bind(resumed);
+			assert(direct(resumed, "plan_progress"));
+			assert.match(await script(resumed, lookup), /tools\.plan_progress\(/);
+			assert.match(await script(resumed, 'return (await tools.plan_progress({ action: "list" })).todos[0].evidence'), /Verified by the test/);
+			await resumed.prompt("/done 2");
+			assert(!direct(resumed, "plan_progress"));
+			assert.doesNotMatch(await script(resumed, lookup), /tools\.plan_progress\(/);
+		} finally {
+			resumed.dispose();
+		}
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });
 
 await test("manual /done uses the same completion path", async () => {

@@ -140,7 +140,9 @@ cost savings; those require live measurement.
 
 ## Explicit progress
 
-During execution, the agent uses `plan_progress` directly or through codemode:
+`plan_progress` is inactive outside plan execution. `/execute` and resuming an
+in-progress plan activate it for direct calls and Codemode. Codemode scripts
+can look up its signature with `await api("plan_progress")`:
 
 ```javascript
 text(await tools.plan_progress({ action: "list" }));

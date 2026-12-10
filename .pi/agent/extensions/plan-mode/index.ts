@@ -184,7 +184,8 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		name: PROGRESS_TOOL,
 		label: "Plan progress",
 		description: "List plan tasks or explicitly complete steps after successful work. Each update requires a step number and evidence. Supports multiple steps per call.",
-		exposure: "codemode",
+		exposure: "direct",
+		defaultActive: false,
 		executionMode: "sequential",
 		annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 		outputSchema: Type.Object({ todos: Type.Array(Type.Object({

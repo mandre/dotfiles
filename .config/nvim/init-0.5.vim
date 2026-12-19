@@ -44,7 +44,6 @@ Plug 'tpope/vim-eunuch'
 Plug 'windwp/nvim-autopairs'
 Plug 'nvim-neo-tree/neo-tree.nvim'
 Plug 'MunifTanjim/nui.nvim'
-Plug 'mileszs/ack.vim'
 Plug 'whiteinge/diffconflicts'
 Plug 'https://codeberg.org/andyg/leap.nvim.git'
 Plug 'numToStr/Navigator.nvim'
@@ -301,6 +300,13 @@ if has("autocmd")
   augroup END
   " }}}
 
+  " quickfix window {{{
+  augroup filetype_quickfix
+    autocmd!
+    autocmd FileType qf nnoremap <buffer> <CR> <Cmd>.cc<CR>
+  augroup END
+  " }}}
+
   " command window {{{
   augroup command_window
     autocmd!
@@ -449,8 +455,27 @@ nmap Y y$
 " Just because I'm used to it
 nnoremap <c-p> <cmd>Telescope find_files layout_strategy=horizontal<cr>
 
-" Ack the word under the cursor
-nnoremap <leader>a :Ack! <cword><CR>
+" Search for the word under the cursor in the working directory
+function! s:GrepWord() abort
+  let l:word = expand('<cword>')
+  if empty(l:word)
+    return
+  endif
+  let l:matches = systemlist(['rg', '--vimgrep', '--fixed-strings', '--', l:word, '.'])
+  if v:shell_error > 1
+    echoerr 'rg failed (exit ' . v:shell_error . ')'
+    return
+  endif
+  call setqflist([], ' ', {
+    \ 'title': 'rg: ' . l:word,
+    \ 'lines': l:matches,
+    \ 'efm': '%f:%l:%c:%m',
+    \ })
+  let @/ = '\C\V' . escape(l:word, '\')
+  set hlsearch
+  botright cwindow
+endfunction
+nnoremap <leader>a <Cmd>call <SID>GrepWord()<CR>
 
 " Easy completion of method name in insert mode
 inoremap <c-x><c-]> <c-]>
@@ -521,10 +546,6 @@ let g:splitjoin_align=1
 let g:vista_default_executive = 'nvim_lsp'
 let g:vista_sidebar_position = 'vertical topleft'
 let g:vista_disable_statusline = 1
-
-" Ack
-let g:ackprg='ag --vimgrep'
-let g:ackhighlight=1
 
 " Mustache
 let g:mustache_abbreviations = 1

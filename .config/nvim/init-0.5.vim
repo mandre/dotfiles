@@ -46,7 +46,6 @@ Plug 'windwp/nvim-autopairs'
 Plug 'nvim-neo-tree/neo-tree.nvim'
 Plug 'MunifTanjim/nui.nvim'
 Plug 'mileszs/ack.vim'
-Plug 'mbbill/undotree',             { 'on': 'UndotreeToggle'   }
 Plug 'whiteinge/diffconflicts'
 Plug 'https://codeberg.org/andyg/leap.nvim.git'
 Plug 'numToStr/Navigator.nvim'
@@ -493,8 +492,8 @@ noremap <F3> <cmd>Telescope buffers layout_strategy=horizontal<cr>
 noremap <F4> :Vista!!<CR>
 " <F5> Reload file
 noremap <F5> :e!<CR>
-" <F7> Toggle Undo tree
-noremap <F7> :UndotreeToggle<CR>
+" <F7> Toggle the bundled undo tree
+nnoremap <F7> <Cmd>packadd nvim.undotree<Bar>Undotree<CR>
 " <F8> Comment
 nmap <F8> gcc<ESC>j
 xmap <F8> gc<ESC>
@@ -531,9 +530,6 @@ let g:ackhighlight=1
 
 " Mustache
 let g:mustache_abbreviations = 1
-
-" Undotree
-let g:undotree_WindowLayout = 2
 
 " }}}
 " GUI {{{

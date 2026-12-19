@@ -35,7 +35,6 @@ Plug 'nvim-telescope/telescope-ui-select.nvim'
 
 " Utility
 Plug 'bogado/file-line'
-Plug 'ConradIrwin/vim-bracketed-paste'
 Plug 'tpope/vim-endwise'
 Plug 'tpope/vim-repeat'
 Plug 'tpope/vim-sleuth'
@@ -362,7 +361,6 @@ nnoremap <leader>sn :set number!<cr>
 nnoremap <leader>sr :set relativenumber!<cr>
 nnoremap <leader>sw :set wrap!<cr>
 nnoremap <silent> <leader>sl :call ToggleCursorline()<cr>
-nnoremap <leader>sp :set paste!<CR>
 
 function! ToggleCursorline()
   let g:cursorline_active = !&cursorline

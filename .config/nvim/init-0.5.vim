@@ -14,9 +14,6 @@ endif
 
 call plug#begin(stdpath('data') . '/plugged')
 
-" Programming
-Plug 'liuchengxu/vista.vim',       { 'on': 'Vista' }
-
 " Snippets
 " Plug 'SirVer/ultisnips' ",        { 'on': [] }
 " Plug 'honza/vim-snippets' ",      { 'on': [] }
@@ -511,8 +508,8 @@ noremap <F1> <ESC>
 noremap <F2> :Neotree toggle reveal<CR>
 " <F3> Buffer explorer
 noremap <F3> <cmd>Telescope buffers layout_strategy=horizontal<cr>
-" <F4> Vista
-noremap <F4> :Vista!!<CR>
+" <F4> Document symbols
+nnoremap <F4> <Cmd>Telescope lsp_document_symbols layout_strategy=horizontal<CR>
 " <F5> Reload file
 noremap <F5> :e!<CR>
 " <F7> Toggle the bundled undo tree
@@ -541,11 +538,6 @@ let ruby_space_errors=1
 
 " SplitJoin
 let g:splitjoin_align=1
-
-" Vista
-let g:vista_default_executive = 'nvim_lsp'
-let g:vista_sidebar_position = 'vertical topleft'
-let g:vista_disable_statusline = 1
 
 " Mustache
 let g:mustache_abbreviations = 1

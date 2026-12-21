@@ -59,7 +59,6 @@ Plug 'MeanderingProgrammer/render-markdown.nvim'
 
 call plug#end()
 
-lua require("statusline")
 lua require("lsp")
 lua require("completion")
 lua require("treesitter")
@@ -498,6 +497,9 @@ hi LineNr guibg=NONE ctermbg=NONE
 hi SignColumn guibg=NONE ctermbg=NONE
 hi EndOfBuffer guibg=NONE ctermbg=NONE
 hi WinSeparator  guifg=#38393f   guibg=NONE
+
+" Rebuild statusline highlights after applying the colorscheme on reload.
+lua package.loaded.statusline = nil; require("statusline")
 
 " LSP
 hi LspDiagnosticsDefaultError             guifg=#ec5f67 ctermfg=203

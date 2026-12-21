@@ -137,7 +137,6 @@ require('lualine').setup {
           separator = ' ',
         },
       },
-      { 'codecompanion' },
       { "vim.fn['zoom#statusline']()" },
       {'branch', icon = ''},
     },

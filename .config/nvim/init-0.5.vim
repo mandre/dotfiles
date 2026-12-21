@@ -66,8 +66,6 @@ Plug 'mhartington/oceanic-next'
 Plug 'nvim-treesitter/nvim-treesitter', {'do': ':TSUpdate'}
 
 Plug 'MeanderingProgrammer/render-markdown.nvim'
-Plug 'olimorris/codecompanion.nvim'
-Plug 'franco-ruggeri/codecompanion-lualine.nvim'
 
 call plug#end()
 
@@ -125,45 +123,8 @@ require("telescope").setup {
 }
 require("telescope").load_extension("ui-select")
 
-require("codecompanion").setup({
-  interactions = {
-    chat = { adapter = "gemini" },
-    inline = { adapter = "gemini" },
-    cmd = { adapter = "gemini" }
-  },
-  adapters = {
-    http ={
-      gemini = function()
-        return require("codecompanion.adapters").extend("gemini", {
-          schema = {
-            model = {
-              default = "gemini-3.1-pro-preview",
-            },
-          },
-          env = {
-            api_key = "cmd:pass show gemini/api_key",
-          },
-        })
-      end,
-    },
-  },
-  display = {
-    action_palette = {
-  --     width = 95,
-  --     height = 10,
-  --     prompt = "Prompt ", -- Prompt used for interactive LLM calls
-      provider = "default", -- Can be "default", "telescope", "fzf_lua", "mini_pick" or "snacks". If not specified, the plugin will autodetect installed providers.
-      opts = {
-        show_preset_actions = true, -- Show the default actions in the action palette?
-        show_preset_prompts = true, -- Show the default prompt library in the action palette?
-  --       title = "CodeCompanion actions", -- The title of the action palette
-      },
-    },
-  },
-})
-
 require('render-markdown').setup({
-  file_types = { "markdown", "codecompanion" }
+  file_types = { "markdown" }
 })
 
 EOF

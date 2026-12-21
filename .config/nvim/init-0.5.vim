@@ -95,7 +95,9 @@ require("telescope").setup {
 require("telescope").load_extension("ui-select")
 
 require('render-markdown').setup({
-  file_types = { "markdown" }
+  file_types = { "markdown" },
+  heading = { backgrounds = {} },
+  code = { width = "block" }
 })
 
 EOF

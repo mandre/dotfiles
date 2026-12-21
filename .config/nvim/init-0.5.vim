@@ -14,10 +14,6 @@ endif
 
 call plug#begin(stdpath('data') . '/plugged')
 
-" Snippets
-" Plug 'SirVer/ultisnips' ",        { 'on': [] }
-" Plug 'honza/vim-snippets' ",      { 'on': [] }
-
 " Git
 Plug 'tpope/vim-fugitive'
 Plug 'tpope/vim-rhubarb'
@@ -26,9 +22,6 @@ Plug 'lewis6991/gitsigns.nvim'
 Plug 'nvim-lua/plenary.nvim'
 Plug 'nvim-telescope/telescope.nvim'
 Plug 'nvim-telescope/telescope-ui-select.nvim'
-
-" Ruby
-" Plug 'tpope/vim-rails',         { 'for': 'ruby' }
 
 " Utility
 Plug 'bogado/file-line'
@@ -46,10 +39,7 @@ Plug 'https://codeberg.org/andyg/leap.nvim.git'
 Plug 'numToStr/Navigator.nvim'
 Plug 'terryma/vim-expand-region', { 'on': ['<Plug>(expand_region_expand)', '<Plug>(expand_region_shrink)'] }
 Plug 'AndrewRadev/splitjoin.vim'
-" Plug 'godlygeek/tabular',       { 'on': 'Tabularize' }
-" Plug 'wellle/targets.vim'
-" Plug 'vim-scripts/LargeFile'
- Plug 'dhruvasagar/vim-zoom'
+Plug 'dhruvasagar/vim-zoom'
 
 Plug 'neovim/nvim-lspconfig'
 Plug 'hrsh7th/cmp-nvim-lsp'
@@ -352,12 +342,6 @@ vmap <Leader>P "+P
 nnoremap <leader>" viw<esc>a"<esc>hbi"<esc>lel
 nnoremap <leader>' viw<esc>a'<esc>hbi'<esc>lel
 
-" Tabularize
-" nnoremap <leader>a= :Tabularize /=<cr>
-" vnoremap <leader>a= :Tabularize /=<cr>
-" nnoremap <leader>a: :Tabularize /:\zs<cr>
-" vnoremap <leader>a: :Tabularize /:\zs<cr>
-
 " Easier start/end of line
 noremap H ^
 noremap L $
@@ -491,12 +475,6 @@ noremap <F12> :make<CR>
 " let g:rubycomplete_buffer_loading=1
 let ruby_space_errors=1
 
-" UltiSnips
-" let g:UltiSnipsExpandTrigger="<tab>"
-" let g:UltiSnipsJumpForwardTrigger="<tab>"
-" let g:UltiSnipsJumpBackwardTrigger="<s-tab>"
-" let g:UltiSnipsEditSplit="vertical"
-
 " SplitJoin
 let g:splitjoin_align=1
 
@@ -555,8 +533,6 @@ set mouse=a
 
 
 set shada='1000,f1,<500,:100,/100,s10,h
-" set backupdir=~/.vim/.tmp/backup,~/.vim/.tmp,/tmp
-" set undodir=~/.vim/.tmp/undo,~/.vim/.tmp,/tmp
 
 " Set completeopt to have a better completion experience
 set completeopt=menuone,noinsert,noselect

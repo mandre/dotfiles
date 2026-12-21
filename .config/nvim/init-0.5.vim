@@ -261,7 +261,7 @@ if has("autocmd")
   " quickfix window {{{
   augroup filetype_quickfix
     autocmd!
-    autocmd FileType qf nnoremap <buffer> <CR> <Cmd>.cc<CR>
+    autocmd FileType qf nnoremap <buffer> <CR> <Cmd>execute getwininfo(win_getid())[0].loclist ? '.ll' : '.cc'<CR>
   augroup END
   " }}}
 

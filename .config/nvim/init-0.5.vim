@@ -32,8 +32,6 @@ Plug 'tpope/vim-surround'
 Plug 'tpope/vim-unimpaired'
 Plug 'tpope/vim-eunuch'
 Plug 'windwp/nvim-autopairs'
-Plug 'nvim-neo-tree/neo-tree.nvim'
-Plug 'MunifTanjim/nui.nvim'
 Plug 'whiteinge/diffconflicts'
 Plug 'https://codeberg.org/andyg/leap.nvim.git'
 Plug 'numToStr/Navigator.nvim'
@@ -59,6 +57,7 @@ Plug 'MeanderingProgrammer/render-markdown.nvim'
 
 call plug#end()
 
+lua require("dir_icons")
 lua require("lsp")
 lua require("completion")
 lua require("treesitter")
@@ -70,23 +69,6 @@ if (has("termguicolors"))
 endif
 
 lua << EOF
-require('neo-tree').setup({
-  window = {
-    position = "float",
-    mappings = {
-      ["h"] = "close_node",
-      ["l"] = "open",
-    },
-  },
-  filesystem = {
-    filtered_items = {
-      visible = true,
-      hide_dotfiles = false,
-    },
-  },
-})
-
-
 require('Navigator').setup({
     disable_on_zoom = true
 })
@@ -442,14 +424,31 @@ nnoremap <silent> J :<C-u>call <SID>try('SplitjoinJoin',  'J')<CR>
 nmap <C-W>z <Plug>(zoom-toggle)
 
 " }}}
+" Built-in directory browser {{{
+" ---------------------------------------------------------------------------
+
+function! s:DirReturnKeys() abort
+  let alternate = bufnr('#')
+  return bufexists(alternate) && getbufvar(alternate, '&filetype') !=# 'directory'
+        \ ? "\<Cmd>buffer #\<CR>" : "\<Ignore>"
+endfunction
+
+augroup dir_navigation
+  autocmd!
+  autocmd FileType directory nmap <buffer> l <Plug>(nvim-dir-open)
+  autocmd FileType directory nmap <buffer> h <Plug>(nvim-dir-up)
+  autocmd FileType directory nnoremap <buffer> <silent> <expr> <Esc> <SID>DirReturnKeys()
+augroup END
+
+" }}}
 " Function Keys {{{
 " ---------------------------------------------------------------------------
 
 " <F1> Escape
 inoremap <F1> <ESC>
 noremap <F1> <ESC>
-" <F2> File explorer
-noremap <F2> :Neotree toggle reveal<CR>
+" <F2> Browse the current file's directory or return to the alternate file
+nmap <silent> <expr> <F2> &filetype ==# 'directory' ? <SID>DirReturnKeys() : "\<Plug>(nvim-dir-up)"
 " <F3> Buffer explorer
 noremap <F3> <cmd>Telescope buffers layout_strategy=horizontal<cr>
 " <F4> Document symbols
@@ -522,10 +521,6 @@ hi DiffRemoved    guifg=#ec5f67 ctermfg=203 guibg=none ctermbg=none gui=none cte
 hi DiffFile       guifg=#fac863 ctermfg=221 guibg=none ctermbg=none gui=none cterm=none
 hi DiffNewFile    guifg=#fac863 ctermfg=221 guibg=none ctermbg=none gui=none cterm=none
 hi DiffLine       guifg=#6699cc ctermfg=68 guibg=none ctermbg=none gui=none cterm=none
-
-" NeoTree
-hi NeoTreeFloatBorder   guifg=#38393f guibg=#181818
-hi NeoTreeTitleBar      guifg=#aab2bf guibg=#38393f
 
 set mouse=a
 

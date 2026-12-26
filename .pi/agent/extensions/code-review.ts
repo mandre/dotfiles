@@ -54,6 +54,7 @@
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { captureLocalReviewLinks, localCitationResolver, reviewHeadingUrl, type ReviewLinkSource } from "./code-review/links.js";
 import { bindChildCancellation, boundedOutput, REVIEW_TOOLS } from "./code-review/support.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -65,7 +66,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { DynamicBorder, getAgentDir, getMarkdownTheme, parseFrontmatter } from "@earendil-works/pi-coding-agent";
-import { type AutocompleteItem, Container, Markdown, Text } from "@earendil-works/pi-tui";
+import { type AutocompleteItem, Container, getCapabilities, hyperlink, Markdown, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
 // ---------------------------------------------------------------------------
@@ -290,6 +291,8 @@ async function detectBaseBranch(
 	return getDefaultBranch(pi, cwd, signal);
 }
 
+const REVIEW_PATCH_PATH_FLAGS = ["--no-relative", "--src-prefix=a/", "--dst-prefix=b/"];
+
 /** Get the diff of the current branch relative to its base branch.
  *  When baseBranchOverride is given it is used directly; otherwise
  *  detectBaseBranch() determines the most likely parent. */
@@ -328,7 +331,7 @@ async function getBranchDiff(
 	// Get the diff — compare merge-base against the working tree (not HEAD)
 	// so that staged and unstaged changes are included alongside commits.
 	const diffResult = await pi.exec(
-		"git", ["diff", mergeBase],
+		"git", ["diff", ...REVIEW_PATCH_PATH_FLAGS, mergeBase],
 		{ cwd, timeout: 30_000, signal },
 	);
 	if (diffResult.code !== 0) {
@@ -525,8 +528,9 @@ async function getLocalDiff(
 	path: string | undefined,
 	cwd: string,
 	signal?: AbortSignal,
+	rootRelativePaths = false,
 ): Promise<{ ok: true; diff: string } | { ok: false; error: string }> {
-	const args: string[] = ["diff"];
+	const args = ["diff", ...(rootRelativePaths ? REVIEW_PATCH_PATH_FLAGS : [])];
 
 	if (scope === "staged") {
 		args.push("--cached");
@@ -1417,17 +1421,27 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 			heading?: string;
 			stats?: { files: number; additions: number; deletions: number };
 			review?: string;
+			linkSource?: ReviewLinkSource;
 		} | undefined;
 
 		const container = new Container();
 		const border = new DynamicBorder((s: string) => theme.fg("accent", s));
 		const mdTheme = getMarkdownTheme();
+		const canLink = getCapabilities().hyperlinks;
+		if (canLink && details?.linkSource?.kind === "local") {
+			const citationUrl = localCitationResolver(details.linkSource);
+			const code = mdTheme.code;
+			mdTheme.code = (text) => {
+				const url = citationUrl(text);
+				return url ? hyperlink(theme.underline(code(text)), url) : code(text);
+			};
+		}
 
 		container.addChild(border);
 		if (details?.heading) {
-			container.addChild(
-				new Text(theme.fg("accent", theme.bold(details.heading)), 1, 0),
-			);
+			const url = canLink ? reviewHeadingUrl(details.linkSource) : undefined;
+			const heading = theme.fg("accent", theme.bold(details.heading));
+			container.addChild(new Text(url ? hyperlink(theme.underline(heading), url) : heading, 1, 0));
 		}
 		// Use details.review for display (clean review without diff excerpt),
 		// falling back to content for legacy messages.
@@ -1526,7 +1540,9 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 		parsed: ReviewArgs,
 		cwd: string,
 		signal?: AbortSignal,
-	): Promise<{ ok: true; diff: string; heading: string; prTitle?: string } | { ok: false; error: string }> => {
+	): Promise<{
+		ok: true; diff: string; heading: string; prTitle?: string; linkScope?: "staged" | "worktree";
+	} | { ok: false; error: string }> => {
 		if (parsed.mode === "pr") {
 			const result = await getPrDiff(pi, parsed.repo, parsed.prNumber, cwd, signal);
 			if (!result.ok) return result;
@@ -1536,7 +1552,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 		if (parsed.mode === "branch") {
 			const result = await getBranchDiff(pi, cwd, signal, parsed.baseBranch);
 			if (!result.ok) return result;
-			return { ok: true, diff: result.diff, heading: `Code Review — ${result.branch} vs ${result.baseBranch}` };
+			return { ok: true, diff: result.diff, heading: `Code Review — ${result.branch} vs ${result.baseBranch}`, linkScope: "worktree" };
 		}
 
 		if (parsed.mode === "range") {
@@ -1546,20 +1562,24 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 		}
 
 		// Local diff — try staged first, fall back to unstaged if empty
-		let result = await getLocalDiff(pi, parsed.scope, parsed.path, cwd, signal);
+		let result = await getLocalDiff(pi, parsed.scope, parsed.path, cwd, signal, true);
 		if (!result.ok) return result;
 		if (!result.diff.trim() && parsed.scope === "staged" && !parsed.path) {
-			result = await getLocalDiff(pi, "unstaged", undefined, cwd, signal);
+			result = await getLocalDiff(pi, "unstaged", undefined, cwd, signal, true);
 			if (!result.ok) return result;
 			if (!result.diff.trim()) {
 				return { ok: false, error: "No changes to review (nothing staged or unstaged)" };
 			}
-			return { ok: true, diff: result.diff, heading: "Code Review — unstaged changes" };
+			return { ok: true, diff: result.diff, heading: "Code Review — unstaged changes", linkScope: "worktree" };
 		}
 		if (!result.diff.trim()) {
 			return { ok: false, error: `No changes to review (${parsed.scope}${parsed.path ? ` in ${parsed.path}` : ""})` };
 		}
-		return { ok: true, diff: result.diff, heading: `Code Review — ${parsed.scope} changes${parsed.path ? ` in ${parsed.path}` : ""}` };
+		return {
+			ok: true, diff: result.diff,
+			heading: `Code Review — ${parsed.scope} changes${parsed.path ? ` in ${parsed.path}` : ""}`,
+			linkScope: parsed.scope === "staged" ? "staged" : "worktree",
+		};
 	};
 
 	// ------------------------------------------------------------------
@@ -1580,7 +1600,9 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 				diff: string,
 				widgetTitle: string,
 				reviewContent: (review: string) => string,
+				linkSource?: ReviewLinkSource,
 			) => {
+				if (signal.aborted) return;
 				const activityLog: string[] = [];
 				const MAX_LOG_LINES = 8;
 
@@ -1632,7 +1654,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 						customType: "code-review",
 						content: reviewContent(result.review),
 						display: true,
-						details: { heading, stats, review: result.review },
+						details: { heading, stats, review: result.review, linkSource },
 					});
 
 					ctx.ui.notify(`Review complete${usageSuffix}`, "info");
@@ -1686,6 +1708,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 						review, heading, stats, diffResult.diff,
 						{ repo, prNumber, metadata },
 					),
+					{ kind: "pr", repo, number: prNumber },
 				);
 				return;
 			}
@@ -1726,6 +1749,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 					task, heading, stats, branchDiff.diff,
 					`Branch Review — ${metadata.branch}`,
 					(review) => buildReviewContent(review, heading, stats, branchDiff.diff),
+					await captureLocalReviewLinks(pi, ctx.cwd, branchDiff.diff, "worktree", signal),
 				);
 				return;
 			}
@@ -1753,6 +1777,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 				task, heading, stats, diffResult.diff,
 				heading,
 				(review) => buildReviewContent(review, heading, stats, diffResult.diff),
+				diffResult.linkScope && await captureLocalReviewLinks(pi, ctx.cwd, diffResult.diff, diffResult.linkScope, signal),
 			);
 		}),
 	});
@@ -1783,6 +1808,12 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 				"info",
 			);
 
+			const linkSource = parsed.mode === "pr"
+				? { kind: "pr", repo: parsed.repo, number: parsed.prNumber } as const
+				: diffResult.linkScope && await captureLocalReviewLinks(
+					pi, ctx.cwd, smartTruncateDiff(diffResult.diff, PR_REVIEW_MAX_DIFF_BYTES).diff, diffResult.linkScope, signal,
+				);
+			if (signal.aborted) return;
 			const reviewResult = await performReview(pi, diffResult.diff, undefined, diffResult.prTitle, ctx, signal);
 			recordUsage("review-diff", reviewResult.model, reviewResult.usage);
 			if (signal.aborted) return;
@@ -1795,7 +1826,7 @@ export default function codeReviewExtension(pi: ExtensionAPI) {
 				customType: "code-review",
 				content: buildReviewContent(reviewResult.review, heading, stats, diffResult.diff),
 				display: true,
-				details: { heading, stats, review: reviewResult.review },
+				details: { heading, stats, review: reviewResult.review, linkSource },
 			});
 		}),
 	});

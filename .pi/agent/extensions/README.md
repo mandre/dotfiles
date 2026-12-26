@@ -22,6 +22,13 @@ the requested URL. The PR head is refreshed from that repository into a
 repository-qualified local ref on every invocation. Use `/review-diff` or
 `code_review` for remote diff-only reviews without a matching checkout.
 
+On terminals with hyperlink support, `/review` and `/review-diff` cards link
+inline `path:line` citations to existing checkout files from the reviewed patch.
+The link opens the file; the citation retains the line number. Changed or missing
+files, staged files with unstaged changes, and historical ranges stay unlinked.
+GitHub PR cards link the heading to the PR, not individual lines. Link metadata
+is display-only and does not change the review text or tool output.
+
 Review instructions require a project-consistency pass, including for small
 changes: compare public interfaces, internal naming, implementation patterns,
 error handling, and tests with established conventions. Findings must cite the

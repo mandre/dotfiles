@@ -1,0 +1,35 @@
+#!/bin/sh
+
+foreground_app() {
+    ps -o pgid= -o tpgid= -o stat= -o pid= -o comm= -t "$1" 2>/dev/null |
+        awk '
+            $2 <= 0 || $1 != $2 || $3 ~ /^[TtXZ]/ { next }
+            tolower($5) ~ /^g?(view|n?vim?x?)(diff)?$/ { vim = 1 }
+            tolower($5) == "mc" { mc = $4 }
+            END {
+                if (vim) print "vim"
+                else if (mc) print "mc", mc
+            }
+        '
+}
+
+pane_tty=$1
+app=$(foreground_app "$pane_tty")
+case $app in
+    vim) exit 0 ;;
+    'mc '*) mc_pid=${app#mc } ;;
+    *) exit 1 ;;
+esac
+
+# MC clears ISIG on the outer TTY when forwarding input to its subshell.
+# The S-Lang panel mode restores ISIG even if Vim is still running inside.
+LC_ALL=C stty -a -F "$pane_tty" 2>/dev/null |
+    grep -Eq '(^|[[:space:]])-isig([;[:space:]]|$)' || exit 1
+
+# MC starts its subshell as a direct child in a new terminal session.
+subshell_tty=$(ps -o pid= -o sid= -o tty= --ppid "$mc_pid" 2>/dev/null |
+    awk -v outer="${pane_tty#/dev/}" '
+        $1 == $2 && $3 != "?" && $3 != outer { tty = $3; count++ }
+        END { if (count == 1) print tty }
+    ')
+[ -n "$subshell_tty" ] && [ "$(foreground_app "$subshell_tty")" = vim ]

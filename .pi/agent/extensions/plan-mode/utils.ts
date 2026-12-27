@@ -204,7 +204,7 @@ export function parseShellCommands(command: string): string[][] | null {
 	return parseShellInvocations(command)?.map(({ args }) => args) ?? null;
 }
 
-const GIT_BRANCH_LIST_FLAGS = new Set(["--show-current", "--list", "-a", "-r", "-v", "-vv", "--all", "--remotes"]);
+const GIT_BRANCH_LIST_FLAGS = new Set(["--show-current", "--list", "-a", "-r", "-v", "-vv", "-avv", "--all", "--remotes"]);
 
 function isSafeGitBranch(args: string[]): boolean {
 	let list = false;
@@ -254,8 +254,10 @@ export function isSafeCommand(command: string): boolean {
 			return rest[0] === "-p" && rest.length >= 3 && rest.length <= 18 &&
 				rest.slice(2).every((member) => member.length > 0 && !member.startsWith("-"));
 		}
-		// Help/version are admitted only for a single invocation with no other arguments.
+		// Generic help/version support requires exactly one argument.
 		if (rest.length === 1 && ["--help", "--version"].includes(rest[0])) return /^[\w./-]+$/.test(args[0]);
+		if (normalized === "tmux" && rest.length === 1 && rest[0] === "-V") return true;
+		if (normalized === "uv" && rest.length === 2 && rest[0] === "sync" && rest[1] === "--help") return true;
 		if (/^(python3?|node|npx|awk|xargs|env|for|bash|openssl|pdftotext|ansible-lint)$/.test(normalized)) return false;
 		if (normalized === "sed") return rest[0] === "-n" && /^\d+(?:,\d+)?p$/.test(rest[1] ?? "") && rest.slice(2).every((arg) => !arg.startsWith("-"));
 		if (normalized === "uv" && !/^(?:pip\s+)?(?:list|show|tree|version)\b/.test(rest.join(" "))) return false;

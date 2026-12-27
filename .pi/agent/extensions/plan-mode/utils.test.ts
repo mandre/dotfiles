@@ -59,6 +59,12 @@ allowed.push(
 	"git --no-pager -C '/path with spaces' grep -n -E 'Optional.*|\\*\\[\\]' HEAD -- 'api/v1alpha1/*_types.go'",
 	"git grep --line-number --fixed-strings -e '-pattern' -- src",
 );
+allowed.push(
+	"git branch -avv",
+	"git status --short --branch && git branch -avv && git log -10 --oneline --decorate",
+	"tmux -V",
+	"uv sync --help | head -10",
+);
 for (const command of allowed) test(`allow ${command}`, () => assert.equal(isSafeCommand(command), true));
 
 const blocked = [
@@ -99,6 +105,12 @@ blocked.push(
 	"git grep -e", "git grep -- needle", "git grep -n needle -- *.go",
 	"git grep -n needle -- src && git checkout other",
 	"git grep -n needle | xargs rm",
+);
+blocked.push(
+	"git branch -avv new", "git branch -avvd old", "git branch -avv --delete old",
+	"tmux -V send-keys ls Enter", "tmux -f tmux.conf -V",
+	"uv sync", "uv sync --dry-run", "uv sync --help --dry-run", "uv run --help",
+	"uv sync --help && uv sync",
 );
 for (const command of blocked) test(`block ${command.slice(0, 300)}`, () => assert.equal(isSafeCommand(command), false));
 

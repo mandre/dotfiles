@@ -24,9 +24,10 @@ The shell gate parses quotes and checks every invocation in pipelines, lists,
 and `&&`/`||` chains. It rejects substitutions, unbalanced quotes, background
 jobs and general redirections. A narrow download exception permits new files
 inside this runtime's private scratch tree, not arbitrary `/tmp` paths.
-Help/version requests are
-allowed only as the sole argument to an invocation, not as an exemption for
-an entire shell string. Bare `cd` prefixes are checked rather than stripped.
+Generic `--help` and `--version` requests are allowed only as the sole
+argument to an invocation, not as an exemption for an entire shell string.
+The exact forms `tmux -V` and `uv sync --help` are also allowed. Bare `cd`
+prefixes are checked rather than stripped.
 
 Python, Node, `awk`, `xargs`, `env`, shell loops, test/lint runners and arbitrary
 `sed` programs are blocked. `sed -n '1,20p' file` remains available. Known
@@ -42,6 +43,7 @@ as a security boundary for untrusted code.
 
 ### Git inspection
 
+`git branch -avv` is allowed as shorthand for `git branch -a -vv`.
 Branch filters require explicit `--list`, for example
 `git branch --all --list '*1089*'`. `git grep` accepts basic search flags,
 `-e` patterns, revision operands, and pathspecs after `--`. Pager, textconv,
